@@ -1,0 +1,56 @@
+{
+  "enable": {
+    "description": "启用群聊动态情绪与好感度系统",
+    "type": "bool",
+    "default": true
+  },
+  "enable_private": {
+    "description": "启用私聊（个人对话）动态情绪与好感度",
+    "type": "bool",
+    "default": true,
+    "hint": "开启后，私聊会话会为每位用户维护独立的情绪状态（与群聊相互隔离）。"
+  },
+  "group_mode": {
+    "description": "群聊过滤模式",
+    "type": "string",
+    "options": ["all", "whitelist", "blacklist"],
+    "default": "all",
+    "hint": "all=所有群生效；whitelist=仅对 group_list 中的群生效；blacklist=排除 group_list 中的群。"
+  },
+  "group_list": {
+    "description": "群号白名单/黑名单",
+    "type": "list",
+    "default": [],
+    "hint": "填写群号字符串列表，仅在 group_mode 为 whitelist 或 blacklist 时生效。"
+  },
+  "cooldown_seconds": {
+    "description": "好感度防刷分冷却时间（秒）",
+    "type": "int",
+    "default": 60,
+    "hint": "同一群成员在该时间窗口内连续正向互动不重复增加好感度。"
+  },
+  "decay_rate_per_hour": {
+    "description": "情绪时间衰减速率（每小时指数衰减系数）",
+    "type": "float",
+    "default": 0.15,
+    "hint": "数值越大，群情绪越快向平静状态 (0, 0) 回拉。"
+  },
+  "hysteresis_margin": {
+    "description": "情绪标签切换防抖滞回区间",
+    "type": "float",
+    "default": 8.0,
+    "hint": "避免情绪数值在阈值边界附近反复横跳。"
+  },
+  "max_delta_per_turn": {
+    "description": "单轮对话原始情绪变化上限",
+    "type": "int",
+    "default": 15,
+    "hint": "模型或兜底规则输出的 dV/dA 将被限幅到 [-max, +max]。"
+  },
+  "allow_public_query": {
+    "description": "允许群成员查询他人好感度",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后普通成员仅可查询自己的好感度，管理员不受限制。"
+  }
+}
