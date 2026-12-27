@@ -1,0 +1,7 @@
+name: astrbot_plugin_group_emotion
+display_name: 群聊动态情绪与好感度系统
+desc: 模型无关的群成员独立好感度 + 二维连续情绪（Valence & Arousal）动态情绪插件，支持 DeepSeek、Gemini 等所有已接入 AstrBot 的 Chat 模型。
+version: 1.0.0
+author: shion
+repo: https://github.com/w18914095582-glitch/astrbot_plugin_group_emotion
+astrbot_version: ">=4.24.0"
