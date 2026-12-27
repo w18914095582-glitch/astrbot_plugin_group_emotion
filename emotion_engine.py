@@ -46,6 +46,15 @@ EMOTION_SELF_REPORT_HINTS: dict[str, str] = {
     "冷漠": "兴致不高、有点冷淡提不起劲",
 }
 
+AFFINITY_BEHAVIOR_RULES: dict[str, str] = {
+    "敌视": "态度明显冷淡疏离、带有抵触感，回复简短敷衍，不主动搭话或延展话题",
+    "冷淡": "态度客气偏冷、保持距离感，点到为止，减少主动延展与热情互动",
+    "路人": "态度礼貌自然、保持普通社交距离，正常配合回答",
+    "熟人": "态度轻松熟络，愿意多聊几句并顺手接梗，积极性较高",
+    "好友": "态度热情积极，主动关心和互动，语气亲近放松、乐于展开聊",
+    "挚友": "态度高度热情偏爱、积极主动，亲密自然，乐于分享、哄人或深度互动",
+}
+
 # Match [[va:+6,+4]] or [[va:+8,+6,+5]] (supports optional 3rd affinity delta,
 # Chinese/English brackets and separators, and trailing whitespace/quotes).
 VA_TAG_RE = re.compile(
@@ -316,6 +325,7 @@ def build_live_state_reminder(
     self_hint = EMOTION_SELF_REPORT_HINTS.get(
         emotion.label, EMOTION_SELF_REPORT_HINTS["平静"]
     )
+    aff_rule = AFFINITY_BEHAVIOR_RULES.get(tier, AFFINITY_BEHAVIOR_RULES["路人"])
     aff_i = int(round(member.affinity))
     v_i = int(round(emotion.valence))
     a_i = int(round(emotion.arousal))
@@ -324,7 +334,8 @@ def build_live_state_reminder(
         "<emotion_state>\n"
         f"当前实时情绪：{emotion.label}（效价 V:{v_i:+d}，激动度 A:{a_i:+d}）\n"
         f"当前说话人好感度：{aff_i:+d}（关系档位：{tier}）\n"
-        f"表达指引：{tone_rule}；若对方问起你现在的心情，请自然体现为「{self_hint}」。\n"
+        f"情绪指引：{tone_rule}；若对方问起你现在的心情，请自然体现为「{self_hint}」。\n"
+        f"态度与积极性指引：{aff_rule}。\n"
         "请在回复最末尾输出 [[va:±dV,±dA,±dAff]]。\n"
         "</emotion_state>\n"
         "</system_reminder>"
