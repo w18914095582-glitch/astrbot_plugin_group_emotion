@@ -12,14 +12,15 @@ from .storage import GroupEmotionRecord, MemberAffinityRecord, clamp
 # Used both for direct mapping and for hysteresis (±margin) checks.
 EMOTION_REGIONS: dict[str, tuple[float, float, float, float]] = {
     "平静": (-12.0, 12.0, -12.0, 12.0),
-    "狂喜": (12.0, 100.0, 35.0, 100.0),
-    "开心": (12.0, 100.0, 10.0, 35.0),
-    "愉悦": (12.0, 100.0, -25.0, 10.0),
-    "惬意": (12.0, 100.0, -100.0, -25.0),
-    "炸毛": (-100.0, -12.0, 35.0, 100.0),
-    "警觉": (-100.0, -12.0, 10.0, 35.0),
-    "委屈": (-100.0, -12.0, -25.0, 10.0),
-    "冷漠": (-100.0, -12.0, -100.0, -25.0),
+    "狂喜": (55.0, 100.0, 65.0, 100.0),
+    "开心": (12.0, 100.0, 18.0, 65.0),
+    "愉悦": (12.0, 100.0, -20.0, 18.0),
+    "惬意": (12.0, 100.0, -100.0, -20.0),
+    "炸毛": (-100.0, -35.0, 50.0, 100.0),
+    "警觉": (-100.0, -12.0, 12.0, 50.0),
+    "委屈": (-100.0, -12.0, -20.0, 12.0),
+    "冷漠": (-100.0, 12.0, -45.0, -12.0),
+    "抑郁": (-100.0, -12.0, -100.0, -45.0),
 }
 
 EMOTION_TONE_RULES: dict[str, str] = {
@@ -32,6 +33,7 @@ EMOTION_TONE_RULES: dict[str, str] = {
     "警觉": "语气略微绷着有防备心，减少主动热情，点到为止",
     "委屈": "语气略带别扭、委屈或轻微阴阳小情绪，配合度一般，回复偏短",
     "冷漠": "语气冷淡敷衍、提不起劲，低配合度，尽量简短回复",
+    "抑郁": "语气低沉消沉、提不起精神，透着疲惫和无力感，回复偏短偏轻，不太主动延展话题",
 }
 
 EMOTION_SELF_REPORT_HINTS: dict[str, str] = {
@@ -44,6 +46,7 @@ EMOTION_SELF_REPORT_HINTS: dict[str, str] = {
     "警觉": "心里绷着、有点防备不太放松",
     "委屈": "有点委屈、心里别扭不太痛快",
     "冷漠": "兴致不高、有点冷淡提不起劲",
+    "抑郁": "情绪很低落抑郁、没什么精气神，有点提不起劲",
 }
 
 AFFINITY_BEHAVIOR_RULES: dict[str, str] = {
@@ -55,14 +58,22 @@ AFFINITY_BEHAVIOR_RULES: dict[str, str] = {
     "挚友": "态度高度热情偏爱、积极主动，亲密自然，乐于分享、哄人或深度互动",
 }
 
-# Match [[va:+6,+4]] or [[va:+8,+6,+5]] (supports optional 3rd affinity delta,
-# Chinese/English brackets and separators, and trailing whitespace/quotes).
+# Match [[va:+6,+4]], [[va:+8,+6,+5]], or [[+1,+2,+0]] (when models omit "va:"
+# inside double brackets; supports Chinese/English brackets and separators).
 VA_TAG_RE = re.compile(
+    r"(?:"
     r"[\[\【]{1,2}\s*va\s*[:：]\s*"
     r"([+-]?\d+(?:\.\d+)?)\s*[,，/]\s*"
     r"([+-]?\d+(?:\.\d+)?)"
     r"(?:\s*[,，/]\s*([+-]?\d+(?:\.\d+)?))?"
-    r"\s*[\]\】]{1,2}",
+    r"\s*[\]\】]{1,2}"
+    r"|"
+    r"[\[\【]{2}\s*"
+    r"([+-]\d+(?:\.\d+)?)\s*[,，/]\s*"
+    r"([+-]\d+(?:\.\d+)?)"
+    r"(?:\s*[,，/]\s*([+-]\d+(?:\.\d+)?))?"
+    r"\s*[\]\】]{2}"
+    r")",
     re.IGNORECASE,
 )
 
@@ -140,6 +151,8 @@ NEGATIVE_CUES = (
     "闭嘴",
     "烦死",
     "好烦",
+    "真烦",
+    "烦人",
     "垃圾",
     "废物",
     "讨厌",
@@ -153,12 +166,51 @@ NEGATIVE_CUES = (
     "敷衍",
     "难用",
     "好烂",
+    "真菜",
+    "好菜",
+    "吵死了",
+    "别吵",
+    "关你屁事",
+    "不想理",
+    "无聊",
+    "没劲",
+    "扫兴",
     "fuck",
     "shit",
     "stupid",
 )
 
-SARCASM_CUES = ("呵呵", "就这", "笑死我了真行", "真厉害呢", "行吧行吧", "随便你")
+SARCASM_CUES = (
+    "呵呵",
+    "就这",
+    "笑死我了真行",
+    "真厉害呢",
+    "行吧行吧",
+    "随便你",
+    "懒得理",
+    "服了",
+    "得了吧",
+    "少来",
+)
+
+SAD_CUES = (
+    "难过",
+    "伤心",
+    "失望",
+    "心寒",
+    "好累",
+    "没意思",
+    "不想说话",
+    "抑郁",
+    "emo",
+    "孤独",
+    "没人理",
+    "被忽略",
+    "算了吧",
+    "随便吧",
+    "无所谓",
+    "累了",
+)
 
 
 @dataclass(slots=True)
@@ -214,21 +266,23 @@ def _raw_emotion_label(valence: float, arousal: float) -> str:
     if valence >= 0:
         if valence <= 12.0:
             return "警觉" if arousal > 12.0 else "冷漠"
-        if arousal >= 35.0:
+        if valence >= 55.0 and arousal >= 65.0:
             return "狂喜"
-        if arousal >= 10.0:
+        if arousal >= 18.0:
             return "开心"
-        if arousal > -25.0:
+        if arousal > -20.0:
             return "愉悦"
         return "惬意"
 
-    if arousal >= 35.0:
+    if valence <= -35.0 and arousal >= 50.0:
         return "炸毛"
-    if arousal >= 10.0:
+    if arousal >= 12.0:
         return "警觉"
-    if arousal > -25.0:
+    if arousal > -20.0:
         return "委屈"
-    return "冷漠"
+    if arousal > -45.0:
+        return "冷漠"
+    return "抑郁"
 
 
 def map_emotion_label(
@@ -276,10 +330,13 @@ def decay_group_emotion(
 
     elapsed_hours = max(0.0, (now - record.updated_at) / 3600.0)
     rate = max(0.0, decay_rate_per_hour)
-    factor = math.exp(-rate * elapsed_hours)
+    # Good mood fades slightly faster than bad mood; Arousal cools down fastest.
+    v_rate = rate * (1.3 if record.valence > 0 else 0.8)
+    v_factor = math.exp(-v_rate * elapsed_hours)
+    a_factor = math.exp(-rate * 2.5 * elapsed_hours)
 
-    new_v = record.valence * factor
-    new_a = record.arousal * factor
+    new_v = record.valence * v_factor
+    new_a = record.arousal * a_factor
     if abs(new_v) < 0.5:
         new_v = 0.0
     if abs(new_a) < 0.5:
@@ -309,9 +366,12 @@ def build_system_protocol_prompt() -> str:
         "当对方口语询问你现在什么心情、状态如何或对ta的看法时，必须与 <emotion_state> 保持一致"
         "（用自然口语表达，不要直接念出数值或英文协议名）。"
         "每次回复最末尾请附带尾标 [[va:±dV,±dA,±dAff]]（整数：dV/dA∈[-15,+15] 表示本次对话对情绪的变动，"
-        "dAff∈[-10,+10] 表示对说话人好感度的变动；参考：普通闲聊±1~3/0~+1，"
-        "夸奖关心+4~8/+2~4，亲密互动/贴贴/抱抱/表白/哄开心+8~15/+5~10，"
-        "冒犯/阴阳/背刺-6~-15/-3~-10），严禁在正文中解释该尾标。"
+        "dAff∈[-10,+10] 表示对说话人好感度的变动；请敏锐评估负面情绪，不要过度乐观；"
+        "参考：普通闲聊 dV 0~+1、dA -2~0、dAff 0~+1，平淡舒缓/安抚降温时 dA 取负值 -2~-6，"
+        "夸奖关心 +3~6/+1~3/+2~4，亲密互动/贴贴/抱抱/表白/哄开心 +6~10/+4~7/+5~10，"
+        "敷衍/冷淡/吐槽/抱怨/扫兴/泼冷水/质疑 dV -3~-8、dA -3~+3、dAff -1~-3，"
+        "失望/冷落/难过/无力时 dV 与 dA 同为负值（-5~-12/-5~-10），"
+        "冒犯/阴阳/背刺 -8~-15/+4~+10/-3~-10），严禁在正文中解释该尾标。"
     )
 
 
@@ -372,9 +432,12 @@ def extract_and_strip_va_tag(
     last = matches[-1]
     parsed: tuple[float, float, float | None] | None = None
     try:
-        dv = float(last.group(1))
-        da = float(last.group(2))
-        daff = float(last.group(3)) if last.group(3) is not None else None
+        g1 = last.group(1) if last.group(1) is not None else last.group(4)
+        g2 = last.group(2) if last.group(2) is not None else last.group(5)
+        g3 = last.group(3) if last.group(3) is not None else last.group(6)
+        dv = float(g1)
+        da = float(g2)
+        daff = float(g3) if g3 is not None else None
         parsed = (dv, da, daff)
     except (TypeError, ValueError):
         parsed = None
@@ -398,6 +461,7 @@ def analyze_dialogue_content(
     pos_u = sum(1 for kw in POSITIVE_CUES if kw in u_lower)
     neg_u = sum(1 for kw in NEGATIVE_CUES if kw in u_lower)
     sar_u = sum(1 for kw in SARCASM_CUES if kw in u_lower)
+    sad_u = sum(1 for kw in SAD_CUES if kw in u_lower)
 
     bonus_dv = 0.0
     bonus_da = 0.0
@@ -405,23 +469,27 @@ def analyze_dialogue_content(
     is_intimate = False
     is_hostile = (neg_u + sar_u) > 0
 
-    if not is_hostile and (intimate_u > 0 or (intimate_r >= 2 and pos_u > 0)):
+    if not is_hostile and sad_u == 0 and (intimate_u > 0 or (intimate_r >= 2 and pos_u > 0)):
         is_intimate = True
         intensity = min(3, intimate_u + (1 if intimate_r > 0 else 0))
         bonus_dv += 4.5 + 2.0 * intensity  # +6.5 ~ +10.5
         bonus_da += 3.0 + 1.5 * intensity  # +4.5 ~ +7.5
         bonus_daff += 3.0 + 1.5 * intensity  # +4.5 ~ +7.5
-    elif not is_hostile and pos_u > 0:
+    elif not is_hostile and sad_u == 0 and pos_u > 0:
         bonus_dv += min(6.0, 2.5 * pos_u)
         bonus_da += min(4.0, 1.5 * pos_u)
         bonus_daff += min(3.5, 1.2 * pos_u)
 
+    if sad_u > 0 and not is_hostile:
+        bonus_dv -= min(10.0, 4.5 * sad_u)
+        bonus_da -= min(10.0, 4.5 * sad_u)
+
     if neg_u > 0:
-        bonus_dv -= min(10.0, 4.0 * neg_u)
+        bonus_dv -= min(12.0, 5.0 * neg_u)
         bonus_da += min(8.0, 3.0 * neg_u)
         bonus_daff -= min(6.0, 2.5 * neg_u)
     if sar_u > 0:
-        bonus_dv -= min(7.0, 3.5 * sar_u)
+        bonus_dv -= min(9.0, 4.5 * sar_u)
         bonus_da += min(5.0, 2.5 * sar_u)
         bonus_daff -= min(4.0, 2.0 * sar_u)
 
@@ -449,11 +517,11 @@ def estimate_fallback_delta(
     if "?" in combined or "？" in combined:
         da += 0.5
 
-    # Neutral chat still gives a tiny positive warmth if no negative cues
+    # Neutral chat stays neutral on V/A instead of inflating positivity
     if dv == 0.0 and not signal.is_hostile and len(combined) >= 2:
-        dv = 1.0
-        da = 0.5
-        daff = 0.4
+        dv = 0.0
+        da = 0.0
+        daff = 0.3
 
     return dv, da, daff
 
@@ -490,11 +558,15 @@ def settle_interaction(
                 eff_daff = content_signal.bonus_daff
             else:
                 eff_daff = max(eff_daff, content_signal.bonus_daff)
-        elif content_signal.is_hostile and eff_dv <= 0:
+        elif content_signal.is_hostile and eff_dv < 3.0:
             eff_dv = min(eff_dv, content_signal.bonus_dv)
             eff_da = max(eff_da, content_signal.bonus_da)
             if eff_daff is not None:
                 eff_daff = min(eff_daff, content_signal.bonus_daff)
+        elif content_signal.bonus_dv < 0 and eff_dv < 3.0:
+            # Sad/low-energy negative dialogue pulls both V and A down even if LLM was overly polite
+            eff_dv = min(eff_dv, content_signal.bonus_dv)
+            eff_da = min(eff_da, content_signal.bonus_da)
     elif content_signal is not None and content_signal.is_intimate:
         intimate_boosted = True
 
@@ -504,31 +576,32 @@ def settle_interaction(
     aff = member.affinity
     backstab_triggered = False
 
-    # 1. Affinity leverage on (dV, dA)
+    # 1. Affinity leverage on (dV, dA) with negativity bias (V drops faster than it rises)
     if clamped_dv > 0:
         if aff >= 20.0:
-            mult = 1.0 + 0.5 * (aff / 100.0)
+            mult = 0.85 + 0.35 * (aff / 100.0)
         elif aff < 0.0:
-            mult = max(0.4, 1.0 + 0.6 * (aff / 100.0))
+            mult = max(0.35, 0.85 + 0.5 * (aff / 100.0))
         else:
-            mult = 1.0
+            mult = 0.85
         applied_dv = clamped_dv * mult
         applied_da = clamped_da * (0.85 if aff < 0 else 1.0)
     elif clamped_dv < 0:
         if aff >= 30.0:
             backstab_triggered = True
-            v_mult = 1.0 + 1.0 * (aff / 100.0)
+            v_mult = 1.5 + 1.0 * (aff / 100.0)
             applied_dv = clamped_dv * v_mult
-            spike = abs(clamped_dv) * 0.4 * (aff / 100.0)
             if clamped_da >= 0:
+                spike = abs(clamped_dv) * 0.4 * (aff / 100.0)
                 applied_da = clamped_da * (1.0 + 0.8 * (aff / 100.0)) + spike
             else:
-                applied_da = clamped_da + spike
+                # Heartbreak/disappointment from a close friend deepens low-arousal sadness
+                applied_da = clamped_da * (1.0 + 0.5 * (aff / 100.0))
         elif aff < 0.0:
-            applied_dv = clamped_dv * 0.85
-            applied_da = clamped_da * 0.85
+            applied_dv = clamped_dv * 1.25
+            applied_da = clamped_da * 1.0
         else:
-            applied_dv = clamped_dv
+            applied_dv = clamped_dv * 1.35
             applied_da = clamped_da
     else:
         applied_dv = 0.0
@@ -537,6 +610,21 @@ def settle_interaction(
     hard_cap = limit * 1.8
     applied_dv = clamp(applied_dv, -hard_cap, hard_cap)
     applied_da = clamp(applied_da, -hard_cap, hard_cap)
+
+    # High-level saturation damping: strong damping on positive V, lighter damping on negative V
+    if emotion.valence > 0 and applied_dv > 0:
+        v_damping = max(0.15, 1.0 - (emotion.valence / 100.0) ** 1.1)
+        applied_dv *= v_damping
+    elif emotion.valence < 0 and applied_dv < 0:
+        v_damping = max(0.45, 1.0 - (abs(emotion.valence) / 100.0) ** 1.4)
+        applied_dv *= v_damping
+    if emotion.arousal * applied_da > 0:
+        a_damping = max(0.12, 1.0 - (abs(emotion.arousal) / 100.0) ** 1.1)
+        applied_da *= a_damping
+
+    # Conversational arousal cooling: calm/low-arousal turns gently cool down high excitement.
+    if emotion.arousal > 25.0 and applied_da <= 2.0 and not backstab_triggered:
+        applied_da -= min(4.0, (emotion.arousal - 20.0) * 0.12)
 
     new_v = clamp(emotion.valence + applied_dv, -100.0, 100.0)
     new_a = clamp(emotion.arousal + applied_da, -100.0, 100.0)
