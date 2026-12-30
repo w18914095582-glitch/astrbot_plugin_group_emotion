@@ -37,7 +37,7 @@ PLUGIN_NAME = "astrbot_plugin_group_emotion"
     PLUGIN_NAME,
     "shion",
     "模型无关的群成员独立好感度 + 二维连续情绪（Valence & Arousal）动态情绪系统，适用于 DeepSeek、Gemini 等所有已接入 AstrBot 的 Chat 模型。",
-    "1.1.0",
+    "1.2.0",
 )
 class GroupEmotionPlugin(Star):
     """AstrBot plugin managing per-member affinity and 2D group emotion."""
